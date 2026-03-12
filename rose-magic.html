@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>隔空变玫瑰 · Rose Magic</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&display=swap');
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #0a0508; overflow: hidden; height: 100vh; cursor: none; }
+    canvas { display: block; }
+
+    #start-overlay {
+      position: fixed; inset: 0; z-index: 300;
+      background: radial-gradient(ellipse at 50% 60%, rgba(26,10,18,0.85) 0%, rgba(10,5,8,0.9) 70%);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      transition: opacity 2.5s ease;
+    }
+    #start-overlay.hidden { opacity: 0; pointer-events: none; }
+    #start-overlay h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-weight: 300; font-style: italic;
+      color: #d4a574; font-size: 52px;
+      letter-spacing: 4px; margin-bottom: 4px;
+      text-shadow: 0 0 40px rgba(200,140,80,0.2);
+      animation: titleReveal 2s ease-out;
+    }
+    @keyframes titleReveal {
+      from { opacity: 0; transform: translateY(12px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    #start-overlay h2 {
+      font-family: 'Cormorant Garamond', serif;
+      font-weight: 300; color: rgba(200,160,120,0.4);
+      font-size: 16px; letter-spacing: 10px; margin-bottom: 10px;
+    }
+    #start-overlay .desc {
+      font-family: 'Cormorant Garamond', serif;
+      font-weight: 300; font-style: italic;
+      color: rgba(200,160,120,0.35); font-size: 13px;
+      letter-spacing: 2px; line-height: 2; text-align: center;
+      margin-bottom: 40px;
+    }
+    #start-btn {
+      background: transparent;
+      border: 1px solid rgba(200,150,100,0.3);
+      color: rgba(210,170,120,0.7);
+      padding: 15px 45px;
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 14px; font-style: italic;
+      letter-spacing: 5px; cursor: pointer; transition: all 0.6s;
+    }
+    #start-btn:hover {
+      border-color: rgba(210,170,120,0.6);
+      color: #d4a574;
+      box-shadow: 0 0 30px rgba(200,140,80,0.1);
+    }
+
+    #loading-overlay {
+      position: fixed; inset: 0; z-index: 200;
+      background: rgba(10, 5, 8, 0.9);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      transition: opacity 1.5s ease;
+    }
+    #loading-overlay.hidden { opacity: 0; pointer-events: none; }
+    #loading-overlay p {
+      font-family: 'Cormorant Garamond', serif;
+      font-style: italic; color: rgba(200,160,120,0.4);
+      font-size: 14px; letter-spacing: 4px;
+      animation: glow 2s ease-in-out infinite;
+    }
+    @keyframes glow {
+      0%, 100% { opacity: 0.3; text-shadow: none; }
+      50% { opacity: 0.8; text-shadow: 0 0 15px rgba(200,140,80,0.3); }
+    }
+
+    #hud {
+      position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
+      font-family: 'Cormorant Garamond', serif; font-style: italic;
+      font-size: 13px; letter-spacing: 3px;
+      color: rgba(200,160,120,0.25);
+      z-index: 10; pointer-events: none; transition: all 0.5s;
+    }
+    #rose-count {
+      position: fixed; top: 24px; right: 28px;
+      font-family: 'Cormorant Garamond', serif; font-style: italic;
+      font-size: 13px; letter-spacing: 3px;
+      color: rgba(200,140,100,0.3);
+      z-index: 10; pointer-events: none;
+    }
+    #sound-toggle {
+      position: fixed; top: 24px; left: 28px; z-index: 50;
+      background: transparent; border: 1px solid rgba(200,150,100,0.15);
+      color: rgba(200,150,100,0.3); padding: 5px 12px;
+      font-family: 'Cormorant Garamond', serif; font-size: 11px;
+      font-style: italic; letter-spacing: 2px; cursor: pointer; transition: all 0.3s;
+    }
+    #sound-toggle:hover { border-color: rgba(200,150,100,0.4); color: rgba(210,170,120,0.5); }
+  </style>
+</head>
+<body>
+
+<div id="start-overlay">
+  <h1>Rose Magic</h1>
+  <h2>隔空变玫瑰</h2>
+  <div class="desc">
+    pinch your fingers → conjure a rose 捏指变玫瑰<br>
+    palms together, then spread → scatter petals 合掌散花瓣
+  </div>
+  <button id="start-btn">Begin the Magic · 开始魔术</button>
+</div>
+<div id="loading-overlay"><p>preparing the magic...</p></div>
+
+<div id="hud">pinch to conjure</div>
+<div id="rose-count"></div>
+<button id="sound-toggle">♪ Sound</button>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+<script src="https://unpkg.com/ml5@0.12.2/dist/ml5.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+<script>
+// ================================================================
+//  隔空变玫瑰 · Rose Magic
+//  Valentine's Day interactive magic experience
+//  Pinch → conjure rose | Palms merge → scatter petals
+// ================================================================
+
+let video, handpose;
+let predictions = [];
+let modelReady = false;
+let audioStarted = false, soundOn = true;
+
+// Collections
+let roses = [];
+let scatteredPetals = [];
+let sparkles = [];
+let trailBuffer;
+
+// Hand state
+let leftHand = null, rightHand = null;
+let leftPinch = false, rightPinch = false;
+let prevLeftPinch = false, prevRightPinch = false;
+let palmsClose = false, prevPalmsClose = false;
+let palmsJustSpread = false;
+let palmsMergeTimer = 0;
+let roseCount = 0;
+let leftPinchHoldFrames = 0, rightPinchHoldFrames = 0;
+let firstConjureDone = false, firstScatterDone = false;
+let smoothedLeftPalm = null, smoothedRightPalm = null;
+let smoothedLeftPinch = null, smoothedRightPinch = null;
+const SMOOTH = 0.25;
+
+// Screen shake & effects
+let screenShakeFrames = 0;
+let ripples = [];
+let bokehCircles = [];
+let windPhase = 0;
+
+// Audio
+let chordSynth, bellSynth, shimmerSynth, reverbNode, delayNode;
+let lastChordTime = 0;
+
+// ═══════════════════════════════════
+//  ROSE — Beautiful multi-layered flower
+// ═══════════════════════════════════
+// Rose color palettes: [rMin, rMax, gMin, gMax, bMin, bMax] per layer tone
+const ROSE_PALETTES = [
+  { r: [140, 220], g: [20, 60], b: [40, 80] },   // deep red
+  { r: [220, 255], g: [140, 180], b: [160, 200] }, // blush pink
+  { r: [250, 255], g: [220, 240], b: [200, 220] }, // cream
+];
+
+class Rose {
+  constructor(x, y, sizeMult = 1) {
+    this.x = x; this.y = y;
+    this.birth = frameCount;
+    this.growth = 0;       // 0→1
+    this.targetGrowth = 1;
+    this.bounced = false;
+    this.petalLayers = 4;
+    this.petalsPerLayer = [5, 7, 8, 10];
+    this.size = random(42, 68) * sizeMult;  // larger roses (was 30–50)
+    this.sizeMult = sizeMult;
+    this.colorVariant = floor(random(3)); // 0, 1, or 2
+    this.rotation = random(-0.3, 0.3);
+    this.phase = random(TWO_PI);
+    this.stemLength = random(70, 140);  // slightly longer stems for larger roses
+    this.stemCurve = random(-30, 30);
+    this.alive = true;
+    this.scattering = false;
+    this.scatterProgress = 0;
+
+    // Generate petal properties
+    this.petalData = [];
+    for (let layer = 0; layer < this.petalLayers; layer++) {
+      let layerPetals = [];
+      for (let i = 0; i < this.petalsPerLayer[layer]; i++) {
+        layerPetals.push({
+          angleOffset: random(-0.15, 0.15),
+          sizeVar: random(0.85, 1.15),
+          hueShift: random(-15, 15),
+          curl: random(0.6, 1.0),
+        });
+      }
+      this.petalData.push(layerPetals);
+    }
+
+    // Leaf data
+    this.leaves = [
+      { t: random(0.3, 0.5), side: -1, size: random(12, 20), angle: random(-0.3, 0.3) },
+      { t: random(0.55, 0.75), side: 1, size: random(10, 16), angle: random(-0.3, 0.3) },
+    ];
+  }
+
+  update() {
+    let age = frameCount - this.birth;
+    // Grow in over ~60 frames; slight bounce (overshoot then settle)
+    if (!this.scattering) {
+      this.growth = lerp(this.growth, this.targetGrowth, 0.04);
+      if (this.targetGrowth === 1 && this.growth > 0.98 && !this.bounced) {
+        this.targetGrowth = 1.05;
+        this.bounced = true;
+      }
+      if (this.bounced && this.growth > 1.02) {
+        this.targetGrowth = 1;
+      }
+    }
+    // When fading out (targetGrowth 0), mark dead once shrunk
+    if (this.targetGrowth === 0 && this.growth < 0.01) {
+      this.alive = false;
+    }
+
+    // Gentle sway (wind applied in draw via windPhase)
+    this.rotation = sin(frameCount * 0.01 + this.phase + windPhase) * 0.06;
+
+    // Occasional sparkle
+    if (this.growth > 0.5 && random() < 0.03) {
+      sparkles.push(new Sparkle(
+        this.x + random(-this.size, this.size) * this.growth,
+        this.y - this.stemLength * this.growth + random(-this.size, this.size) * this.growth,
+        'gold'
+      ));
+    }
+  }
+
+  display() {
+    if (!this.alive) return;
+    let g = this.growth;
+    if (g < 0.01) return;
+
+    push();
+    translate(this.x, this.y);
+
+    // Soft shadow under rose
+    noStroke();
+    fill(0, 0, 0, 25 * g);
+    ellipse(0, 8, 20 * g, 6);
+
+    // ─ Stem ─
+    this.drawStem(g);
+
+    // ─ Flower head at top of stem ─
+    push();
+    translate(0, -this.stemLength * g);
+    rotate(this.rotation);
+    this.drawFlowerHead(g);
+    pop();
+
+    pop();
+  }
+
+  drawStem(g) {
+    let stemH = this.stemLength * g;
+    let curve = this.stemCurve * g;
+    let sway = sin(frameCount * 0.012 + this.phase + windPhase) * 3;
+
+    // Stem colors
+    let stemR = 45, stemG = 85, stemB = 35;
+
+    noFill();
+    // Wash
+    stroke(stemR, stemG, stemB, 30); strokeWeight(6); strokeCap(ROUND);
+    bezier(0, 0, curve+sway, -stemH*0.33, -curve+sway, -stemH*0.66, sway*0.5, -stemH);
+    // Core
+    stroke(stemR-5, stemG-10, stemB-5, 160); strokeWeight(2.2);
+    bezier(0, 0, curve+sway, -stemH*0.33, -curve+sway, -stemH*0.66, sway*0.5, -stemH);
+    // Highlight
+    stroke(stemR+20, stemG+15, stemB+10, 40); strokeWeight(0.8);
+    bezier(1, 0, curve+sway+1, -stemH*0.33, -curve+sway+1, -stemH*0.66, sway*0.5+1, -stemH);
+
+    // Thorns
+    noStroke();
+    for (let t = 0.25; t < 0.8; t += 0.25) {
+      let ty = -stemH * t;
+      let tx = bezierPoint(0, curve+sway, -curve+sway, sway*0.5, t);
+      let side = t < 0.5 ? -1 : 1;
+      fill(stemR-10, stemG-15, stemB-10, 140 * g);
+      push(); translate(tx, ty); rotate(side * 0.5);
+      triangle(0, 0, side*4, -2, side*1, -4);
+      pop();
+    }
+
+    // Leaves
+    for (let lf of this.leaves) {
+      let ly = -stemH * lf.t;
+      let lx = bezierPoint(0, curve+sway, -curve+sway, sway*0.5, lf.t);
+      let sa = atan2(-stemH * 0.1, curve * 0.1);
+      let la = sa + lf.side * (1.2 + lf.angle) + sin(frameCount*0.015+this.phase)*0.08;
+      let ls = lf.size * g;
+      if (ls < 3) continue;
+
+      push(); translate(lx, ly); rotate(la);
+      noStroke();
+      fill(50, 100, 40, 40 * g);
+      ellipse(ls*0.3, 0, ls*1.4, ls*0.9);
+      fill(45, 95, 35, 130 * g);
+      beginShape();
+      vertex(0, 0);
+      bezierVertex(ls*0.15, -ls*0.2, ls*0.5, -ls*0.15, ls*0.7, 0);
+      bezierVertex(ls*0.5, ls*0.15, ls*0.15, ls*0.2, 0, 0);
+      endShape(CLOSE);
+      stroke(35, 75, 28, 50 * g); strokeWeight(0.4);
+      line(0, 0, ls*0.6, 0);
+      pop();
+    }
+  }
+
+  drawFlowerHead(g) {
+    let size = this.size * g;
+    if (size < 2) return;
+
+    // Draw petals from outside in (outer layers first)
+    for (let layer = this.petalLayers - 1; layer >= 0; layer--) {
+      let layerT = (layer + 1) / this.petalLayers;
+      let layerSize = size * lerp(1.0, 0.35, 1 - layerT);
+      let petalCount = this.petalsPerLayer[layer];
+      let layerAngleBase = layer * 0.3;
+
+      // Colors from palette (outer darker, inner lighter)
+      let pal = ROSE_PALETTES[this.colorVariant];
+      let rBase = lerp(pal.r[0], pal.r[1], 1 - layerT);
+      let gBase = lerp(pal.g[0], pal.g[1], 1 - layerT);
+      let bBase = lerp(pal.b[0], pal.b[1], 1 - layerT);
+      let alphaBase = lerp(200, 160, 1 - layerT) * g;
+
+      for (let i = 0; i < petalCount; i++) {
+        let pd = this.petalData[layer][i];
+        let angle = (i / petalCount) * TWO_PI + layerAngleBase + pd.angleOffset;
+        let pSize = layerSize * pd.sizeVar;
+        let pW = pSize * (0.5 + layerT * 0.15);
+        let pH = pSize * (0.28 + layerT * 0.08);
+
+        let pr = constrain(rBase + pd.hueShift, 0, 255);
+        let pg = constrain(gBase + pd.hueShift * 0.3, 0, 255);
+        let pb = constrain(bBase + pd.hueShift * 0.5, 0, 255);
+
+        push();
+        rotate(angle);
+        translate(layerSize * 0.15, 0);
+
+        noStroke();
+        // Watercolor wash
+        fill(pr, pg, pb, alphaBase * 0.25);
+        ellipse(pW * 0.25, 0, pW * 1.4, pH * 1.5);
+
+        // Petal body with curl effect
+        fill(pr, pg, pb, alphaBase);
+        beginShape();
+        vertex(0, 0);
+        bezierVertex(pW*0.2, -pH*pd.curl, pW*0.7, -pH*0.9*pd.curl, pW*0.85, -pH*0.2);
+        bezierVertex(pW*0.9, pH*0.1, pW*0.7, pH*0.9*pd.curl, pW*0.2, pH*pd.curl);
+        vertex(0, 0);
+        endShape(CLOSE);
+
+        // Inner highlight
+        fill(min(pr+30, 255), min(pg+15, 255), min(pb+15, 255), alphaBase * 0.3);
+        ellipse(pW * 0.3, 0, pW * 0.4, pH * 0.5);
+
+        // Edge darkening
+        noFill();
+        stroke(pr-30, max(pg-15, 0), max(pb-10, 0), alphaBase * 0.15);
+        strokeWeight(0.5);
+        beginShape();
+        vertex(0, 0);
+        bezierVertex(pW*0.2, -pH*pd.curl, pW*0.7, -pH*0.9*pd.curl, pW*0.85, -pH*0.2);
+        endShape();
+
+        pop();
+      }
+    }
+
+    // Center with warm glow (yellow-orange gradient)
+    noStroke();
+    fill(220, 180, 80, 120 * g);
+    ellipse(0, 0, size * 0.25, size * 0.25);
+    fill(200, 100, 60, 180 * g);
+    ellipse(0, 0, size * 0.15, size * 0.15);
+    fill(200, 70, 75, 220 * g);
+    ellipse(0, 0, size * 0.07, size * 0.07);
+  }
+
+  // Explode into petals
+  scatter() {
+    this.scattering = true;
+    let g = this.growth;
+    let fx = this.x, fy = this.y - this.stemLength * g;
+
+    // Create scattered petals (use same palette)
+    let pal = ROSE_PALETTES[this.colorVariant];
+    for (let layer = 0; layer < this.petalLayers; layer++) {
+      let layerT = (layer + 1) / this.petalLayers;
+      let rBase = lerp(pal.r[0], pal.r[1], 1 - layerT);
+      let gBase = lerp(pal.g[0], pal.g[1], 1 - layerT);
+      let bBase = lerp(pal.b[0], pal.b[1], 1 - layerT);
+
+      for (let i = 0; i < this.petalsPerLayer[layer]; i++) {
+        let angle = random(TWO_PI);
+        let speed = random(2, 8);
+        let pd = this.petalData[layer][i];
+        let pSize = this.size * g * lerp(1.0, 0.35, 1 - layerT) * pd.sizeVar;
+
+        scatteredPetals.push(new ScatteredPetal(
+          fx + random(-10, 10), fy + random(-10, 10),
+          cos(angle) * speed, sin(angle) * speed - random(1, 4),
+          pSize,
+          [constrain(rBase + pd.hueShift, 0, 255),
+           constrain(gBase + pd.hueShift*0.3, 0, 255),
+           constrain(bBase + pd.hueShift*0.5, 0, 255)]
+        ));
+      }
+    }
+
+    // Burst sparkles
+    for (let i = 0; i < 30; i++) {
+      sparkles.push(new Sparkle(
+        fx + random(-20, 20), fy + random(-20, 20), 'rose'
+      ));
+    }
+
+    // Leaf petals from stem
+    for (let lf of this.leaves) {
+      let ly = this.y - this.stemLength * g * lf.t;
+      scatteredPetals.push(new ScatteredPetal(
+        this.x + random(-5,5), ly,
+        random(-2, 2), random(-1, 2),
+        lf.size * g * 0.7,
+        [50, 100, 40]
+      ));
+    }
+
+    this.alive = false;
+  }
+}
+
+// ═══════════════════════════════════
+//  SCATTERED PETAL
+// ═══════════════════════════════════
+class ScatteredPetal {
+  constructor(x, y, vx, vy, size, color) {
+    this.x = x; this.y = y;
+    this.vx = vx; this.vy = vy;
+    this.size = size;
+    this.color = color;
+    this.rot = random(TWO_PI);
+    this.rotSpeed = random(-0.06, 0.06);
+    this.life = 1.0;
+    this.decay = random(0.004, 0.01);
+    this.phase = random(TWO_PI);
+    this.flutter = random(1.2, 2.5);  // stronger horizontal wobble
+    this.liftPhase = random(TWO_PI);
+    this.liftTimer = random(40, 120);  // occasional upward draft
+  }
+
+  update() {
+    // Occasional upward draft (random lift)
+    if (this.liftTimer > 0) {
+      this.liftTimer--;
+      if (this.liftTimer < 30) this.vy -= 0.04;
+    } else if (random() < 0.008) {
+      this.liftTimer = random(40, 100);
+    }
+    // Flutter physics (stronger side-to-side)
+    this.x += this.vx + sin(frameCount * 0.04 + this.phase) * this.flutter;
+    this.y += this.vy;
+    this.vx *= 0.985;
+    this.vy += 0.06;  // gravity
+    this.vy *= 0.995;
+    this.rot += this.rotSpeed;
+    this.rotSpeed *= 0.998;
+    this.life -= this.decay;
+
+    // Trail on buffer
+    if (this.life > 0.3) {
+      trailBuffer.noStroke();
+      trailBuffer.fill(this.color[0], this.color[1], this.color[2], 3);
+      trailBuffer.ellipse(this.x, this.y, this.size * 0.4, this.size * 0.2);
+    }
+  }
+
+  display() {
+    if (this.life <= 0) return;
+    let a = this.life * 200;
+
+    push();
+    translate(this.x, this.y);
+    rotate(this.rot);
+    noStroke();
+
+    // Wash
+    fill(this.color[0], this.color[1], this.color[2], a * 0.2);
+    ellipse(0, 0, this.size * 1.3, this.size * 0.8);
+
+    // Petal shape
+    fill(this.color[0], this.color[1], this.color[2], a);
+    beginShape();
+    let w = this.size * 0.5, h = this.size * 0.3;
+    vertex(-w, 0);
+    bezierVertex(-w*0.5, -h, w*0.5, -h, w, 0);
+    bezierVertex(w*0.5, h, -w*0.5, h, -w, 0);
+    endShape(CLOSE);
+
+    // Highlight
+    fill(min(this.color[0]+40, 255), min(this.color[1]+20, 255), min(this.color[2]+20, 255), a * 0.3);
+    ellipse(-w*0.2, -h*0.2, w*0.5, h*0.4);
+
+    pop();
+  }
+}
+
+// ═══════════════════════════════════
+//  SPARKLE
+// ═══════════════════════════════════
+class Sparkle {
+  constructor(x, y, type) {
+    this.x = x; this.y = y;
+    this.type = type; // 'gold', 'rose', 'magic'
+    this.vx = random(-2, 2);
+    this.vy = random(-3, 1);
+    this.size = random(1.5, 4);
+    this.life = 1.0;
+    this.decay = random(0.015, 0.04);
+    this.phase = random(TWO_PI);
+    this.curve = random(-0.08, 0.08);  // tangential acceleration for arc
+  }
+
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vy += 0.02;
+    // Curved path: small perpendicular nudge each frame
+    let v = sqrt(this.vx * this.vx + this.vy * this.vy) || 1;
+    let perpX = -this.vy / v * this.curve;
+    let perpY = this.vx / v * this.curve;
+    this.vx += perpX;
+    this.vy += perpY;
+    this.life -= this.decay;
+  }
+
+  display() {
+    if (this.life <= 0) return;
+    let a = this.life * 255;
+    let twinkle = (1 + sin(frameCount * 0.2 + this.phase)) * 0.5;
+
+    let r, g, b;
+    if (this.type === 'gold') { r = 255; g = 210; b = 100; }
+    else if (this.type === 'rose') { r = 255; g = 140; b = 160; }
+    else { r = 255; g = 255; b = 240; }
+
+    noStroke();
+    // Glow
+    fill(r, g, b, a * 0.15 * twinkle);
+    ellipse(this.x, this.y, this.size * 5, this.size * 5);
+    // Core
+    fill(r, g, b, a * twinkle);
+    ellipse(this.x, this.y, this.size, this.size);
+    // Star points
+    if (this.size > 2.5 && twinkle > 0.6) {
+      stroke(r, g, b, a * 0.4);
+      strokeWeight(0.3);
+      let s2 = this.size * 2;
+      line(this.x-s2, this.y, this.x+s2, this.y);
+      line(this.x, this.y-s2, this.x, this.y+s2);
+    }
+    // Write to trail
+    trailBuffer.noStroke();
+    trailBuffer.fill(r, g, b, 2);
+    trailBuffer.ellipse(this.x, this.y, this.size * 2, this.size * 2);
+  }
+}
+
+// ═══════════════════════════════════
+//  RIPPLE — expanding ring on conjure
+// ═══════════════════════════════════
+function addRipple(x, y) {
+  ripples.push({ x, y, r: 0, maxR: 80, life: 1, decay: 0.02 });
+}
+
+function updateAndDrawRipples() {
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    let rp = ripples[i];
+    rp.r += 4;
+    rp.life -= rp.decay;
+    if (rp.life <= 0 || rp.r > rp.maxR) {
+      ripples.splice(i, 1);
+      continue;
+    }
+    noFill();
+    stroke(255, 210, 120, 80 * rp.life * (1 - rp.r / rp.maxR));
+    strokeWeight(2);
+    ellipse(rp.x, rp.y, rp.r * 2, rp.r * 2);
+  }
+}
+
+// ═══════════════════════════════════
+//  CONJURE EFFECT — magic burst when rose appears
+// ═══════════════════════════════════
+function conjureEffect(x, y) {
+  addRipple(x, y);
+  // Ring of sparkles
+  for (let i = 0; i < 25; i++) {
+    let a = (i / 25) * TWO_PI;
+    let r = random(5, 25);
+    sparkles.push(new Sparkle(x + cos(a)*r, y + sin(a)*r, 'gold'));
+  }
+  // Upward magic particles
+  for (let i = 0; i < 15; i++) {
+    sparkles.push(new Sparkle(x + random(-15, 15), y + random(-20, 5), 'magic'));
+  }
+}
+
+// ═══════════════════════════════════
+//  HAND PROCESSING
+// ═══════════════════════════════════
+// Max roses on screen before oldest fade; two-hand scatter requires both hands
+const MAX_ROSE_COUNT = 20;
+
+function processHands() {
+  leftHand = null;
+  rightHand = null;
+
+  if (!predictions || predictions.length === 0) return;
+
+  // Scale factors (mirror mode)
+  let sx = width / video.width;
+  let sy = height / video.height;
+
+  // Build hand data for every detected hand (support 2 hands explicitly)
+  let hands = [];
+  for (let pred of predictions) {
+    let landmarks = (pred.landmarks || pred.keypoints).map(pt => {
+      let x = (pt.x != null ? pt.x : pt[0]);
+      let y = (pt.y != null ? pt.y : pt[1]);
+      let z = (pt.z != null ? pt.z : (pt[2] || 0));
+      return [(video.width - x) * sx, y * sy, z];
+    });
+    if (landmarks.length < 21) continue;
+    hands.push({
+      landmarks: landmarks,
+      thumbTip: landmarks[4],
+      indexTip: landmarks[8],
+      middleTip: landmarks[12],
+      palmCenter: [
+        (landmarks[0][0] + landmarks[5][0] + landmarks[17][0]) / 3,
+        (landmarks[0][1] + landmarks[5][1] + landmarks[17][1]) / 3,
+      ],
+      pinchDist: dist(landmarks[4][0], landmarks[4][1], landmarks[8][0], landmarks[8][1]),
+    });
+  }
+
+  // Sort by palm X so left hand = smaller X, right hand = larger X (two-hand support)
+  hands.sort((a, b) => a.palmCenter[0] - b.palmCenter[0]);
+  leftHand = hands[0] || null;
+  rightHand = hands.length >= 2 ? hands[1] : null;
+
+  // Smooth palm and pinch positions
+  if (leftHand) {
+    let pinchPos = [(leftHand.thumbTip[0] + leftHand.indexTip[0]) / 2, (leftHand.thumbTip[1] + leftHand.indexTip[1]) / 2];
+    smoothedLeftPalm = smoothedLeftPalm ? [lerp(smoothedLeftPalm[0], leftHand.palmCenter[0], SMOOTH), lerp(smoothedLeftPalm[1], leftHand.palmCenter[1], SMOOTH)] : leftHand.palmCenter.slice();
+    smoothedLeftPinch = smoothedLeftPinch ? [lerp(smoothedLeftPinch[0], pinchPos[0], SMOOTH), lerp(smoothedLeftPinch[1], pinchPos[1], SMOOTH)] : pinchPos.slice();
+  } else {
+    smoothedLeftPalm = null;
+    smoothedLeftPinch = null;
+  }
+  if (rightHand) {
+    let pinchPos = [(rightHand.thumbTip[0] + rightHand.indexTip[0]) / 2, (rightHand.thumbTip[1] + rightHand.indexTip[1]) / 2];
+    smoothedRightPalm = smoothedRightPalm ? [lerp(smoothedRightPalm[0], rightHand.palmCenter[0], SMOOTH), lerp(smoothedRightPalm[1], rightHand.palmCenter[1], SMOOTH)] : rightHand.palmCenter.slice();
+    smoothedRightPinch = smoothedRightPinch ? [lerp(smoothedRightPinch[0], pinchPos[0], SMOOTH), lerp(smoothedRightPinch[1], pinchPos[1], SMOOTH)] : pinchPos.slice();
+  } else {
+    smoothedRightPalm = null;
+    smoothedRightPinch = null;
+  }
+
+  // ─ PINCH DETECTION ─
+  prevLeftPinch = leftPinch;
+  prevRightPinch = rightPinch;
+
+  let pinchThreshold = 35;
+  leftPinch = leftHand ? leftHand.pinchDist < pinchThreshold : false;
+  rightPinch = rightHand ? rightHand.pinchDist < pinchThreshold : false;
+
+  if (leftPinch) leftPinchHoldFrames++; else leftPinchHoldFrames = 0;
+  if (rightPinch) rightPinchHoldFrames++; else rightPinchHoldFrames = 0;
+
+  // Two-handed pinch (both just pinched) → twin rose at midpoint
+  let leftJustPinched = leftPinch && !prevLeftPinch && leftHand;
+  let rightJustPinched = rightPinch && !prevRightPinch && rightHand;
+  if (leftJustPinched && rightJustPinched && leftHand && rightHand) {
+    let cx = (smoothedLeftPinch[0] + smoothedRightPinch[0]) / 2;
+    let cy = (smoothedLeftPinch[1] + smoothedRightPinch[1]) / 2;
+    conjureRose(cx, cy, 1.4);  // bouquet / larger rose
+  } else {
+    // Single-hand pinch → Conjure rose (size from hold time)
+    if (leftJustPinched && leftHand) {
+      let sizeMult = leftPinchHoldFrames > 30 ? 1.25 : 1;
+      conjureRose(smoothedLeftPinch[0], smoothedLeftPinch[1], sizeMult);
+    }
+    if (rightJustPinched && rightHand) {
+      let sizeMult = rightPinchHoldFrames > 30 ? 1.25 : 1;
+      conjureRose(smoothedRightPinch[0], smoothedRightPinch[1], sizeMult);
+    }
+  }
+
+  // ─ TWO HANDS: PALMS TOGETHER THEN SPREAD → SCATTER PETALS ─
+  prevPalmsClose = palmsClose;
+  if (leftHand && rightHand) {
+    let palmDist = dist(leftHand.palmCenter[0], leftHand.palmCenter[1],
+                        rightHand.palmCenter[0], rightHand.palmCenter[1]);
+    palmsClose = palmDist < 140;  // slightly more forgiving for two-hand hold
+
+    if (palmsClose) {
+      palmsMergeTimer++;
+    }
+
+    // Spread: palms were together and now apart → elegant petal scatter
+    if (prevPalmsClose && !palmsClose && palmsMergeTimer > 12) {
+      scatterAllRoses();
+      palmsMergeTimer = 0;
+    }
+
+    if (!palmsClose) {
+      palmsMergeTimer = max(0, palmsMergeTimer - 2);
+    }
+  } else {
+    palmsClose = false;
+    palmsMergeTimer = max(0, palmsMergeTimer - 2);
+  }
+}
+
+function conjureRose(x, y, sizeMult = 1) {
+  roses.push(new Rose(x, y, sizeMult));
+  conjureEffect(x, y);
+  roseCount++;
+  firstConjureDone = true;
+  document.getElementById('rose-count').textContent = `${roseCount} 🌹`;
+  if (audioStarted && soundOn) playConjureSound();
+  screenShakeFrames = 8;
+}
+
+function scatterAllRoses() {
+  let scattered = false;
+  for (let rose of roses) {
+    if (rose.alive && rose.growth > 0.3) {
+      rose.scatter();
+      scattered = true;
+    }
+  }
+  if (scattered) {
+    firstScatterDone = true;
+    if (audioStarted && soundOn) playScatterSound();
+  }
+}
+
+// ═══════════════════════════════════
+//  HAND VISUALIZATION — elegant finger trails
+// ═══════════════════════════════════
+function drawHands() {
+  if (!leftHand && !rightHand) return;
+
+  let hands = [leftHand, rightHand].filter(h => h);
+  for (let hand of hands) {
+    let lm = hand.landmarks;
+
+    // Fingertip sparkle trails
+    let tips = [4, 8, 12, 16, 20];
+    for (let ti of tips) {
+      let tx = lm[ti][0], ty = lm[ti][1];
+      noStroke();
+      fill(200, 160, 120, 15);
+      ellipse(tx, ty, 12, 12);
+      fill(220, 180, 140, 30);
+      ellipse(tx, ty, 5, 5);
+    }
+
+    // Pinch indicator (use smoothed position when available)
+    if (hand.pinchDist < 50) {
+      let px = (hand === leftHand && smoothedLeftPinch) ? smoothedLeftPinch[0] : (hand === rightHand && smoothedRightPinch) ? smoothedRightPinch[0] : (hand.thumbTip[0] + hand.indexTip[0]) / 2;
+      let py = (hand === leftHand && smoothedLeftPinch) ? smoothedLeftPinch[1] : (hand === rightHand && smoothedRightPinch) ? smoothedRightPinch[1] : (hand.thumbTip[1] + hand.indexTip[1]) / 2;
+      let closeness = map(hand.pinchDist, 50, 0, 0, 1);
+      let pulse = (1 + sin(frameCount * 0.15)) * 0.5;
+
+      // Magic circle
+      noFill();
+      stroke(255, 210, 120, 40 * closeness * pulse);
+      strokeWeight(1.5);
+      ellipse(px, py, 30 - closeness * 15, 30 - closeness * 15);
+
+      if (closeness > 0.5) {
+        // Tiny sparkles gathering
+        if (random() < closeness * 0.3) {
+          sparkles.push(new Sparkle(px + random(-20, 20), py + random(-20, 20), 'gold'));
+        }
+      }
+    }
+
+    // Elegant finger bone connections
+    let fingerGroups = [[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20]];
+    for (let fg of fingerGroups) {
+      for (let i = 1; i < fg.length; i++) {
+        let a = lm[fg[i-1]], b = lm[fg[i]];
+        noFill();
+        stroke(180, 150, 120, 18);
+        strokeWeight(3);
+        line(a[0], a[1], b[0], b[1]);
+        stroke(200, 170, 140, 35);
+        strokeWeight(0.8);
+        line(a[0], a[1], b[0], b[1]);
+      }
+    }
+  }
+
+  // Palm merge indicator (smoothed center)
+  if (leftHand && rightHand && palmsClose) {
+    let cx = smoothedLeftPalm && smoothedRightPalm ? (smoothedLeftPalm[0] + smoothedRightPalm[0]) / 2 : (leftHand.palmCenter[0] + rightHand.palmCenter[0]) / 2;
+    let cy = smoothedLeftPalm && smoothedRightPalm ? (smoothedLeftPalm[1] + smoothedRightPalm[1]) / 2 : (leftHand.palmCenter[1] + rightHand.palmCenter[1]) / 2;
+    let pulse = (1 + sin(frameCount * 0.1)) * 0.5;
+    let progress = constrain(palmsMergeTimer / 15, 0, 1);
+
+    // Merge glow
+    noStroke();
+    fill(255, 180, 200, 15 + progress * 30);
+    ellipse(cx, cy, 60 + pulse * 20, 60 + pulse * 20);
+    fill(255, 200, 220, 10 + progress * 20);
+    ellipse(cx, cy, 100 + pulse * 30, 100 + pulse * 30);
+
+    // Ring
+    noFill();
+    stroke(255, 190, 210, 30 + progress * 50);
+    strokeWeight(1);
+    ellipse(cx, cy, 50 * progress, 50 * progress);
+
+    if (random() < progress * 0.2) {
+      sparkles.push(new Sparkle(cx + random(-25, 25), cy + random(-25, 25), 'rose'));
+    }
+  }
+}
+
+// ═══════════════════════════════════
+//  AUDIO
+// ═══════════════════════════════════
+function initAudio() {
+  reverbNode = new Tone.Reverb({decay: 6, wet: 0.5}).toDestination();
+  delayNode = new Tone.FeedbackDelay({delayTime: '8n.', feedback: 0.3, wet: 0.25}).connect(reverbNode);
+
+  chordSynth = new Tone.PolySynth(Tone.Synth, {
+    oscillator: {type: 'triangle'},
+    envelope: {attack: 0.8, decay: 2, sustain: 0.3, release: 4},
+    volume: -16,
+  }).connect(reverbNode);
+
+  bellSynth = new Tone.PolySynth(Tone.Synth, {
+    oscillator: {type: 'sine'},
+    envelope: {attack: 0.005, decay: 2.5, sustain: 0, release: 3},
+    volume: -12,
+  }).connect(delayNode);
+
+  shimmerSynth = new Tone.PolySynth(Tone.Synth, {
+    oscillator: {type: 'sine'},
+    envelope: {attack: 0.01, decay: 1.5, sustain: 0, release: 2},
+    volume: -18,
+  }).connect(reverbNode);
+
+  // Ambient pad
+  let ambPad = new Tone.PolySynth(Tone.Synth, {
+    oscillator: {type: 'sine'},
+    envelope: {attack: 6, decay: 4, sustain: 0.8, release: 8},
+    volume: -28,
+  }).connect(new Tone.Filter({frequency: 300, type: 'lowpass'}).connect(reverbNode));
+  ambPad.triggerAttack(['A2', 'E3']);
+}
+
+function playConjureSound() {
+  // Chord variety: major and minor
+  let notes = [
+    ['E4', 'G4', 'B4'], ['C4', 'E4', 'A4'], ['D4', 'F#4', 'A4'],
+    ['E4', 'A4', 'C5'], ['G4', 'B4', 'D5'],
+    ['E4', 'G4', 'B4'], ['C4', 'Eb4', 'A4'], ['D4', 'F4', 'A4'],  // minor variants
+  ];
+  let chord = notes[roseCount % notes.length];
+
+  for (let i = 0; i < chord.length; i++) {
+    setTimeout(() => {
+      if (soundOn) bellSynth.triggerAttackRelease(chord[i], '4n', undefined, 0.3);
+    }, i * 80);
+  }
+}
+
+function playScatterSound() {
+  // Descending cascade + low chord (whoosh feel via faster cascade)
+  let notes = ['B5', 'G5', 'E5', 'D5', 'B4', 'G4'];
+  for (let i = 0; i < notes.length; i++) {
+    setTimeout(() => {
+      if (soundOn) shimmerSynth.triggerAttackRelease(notes[i], '8n', undefined, 0.25 - i * 0.03);
+    }, i * 50);
+  }
+  setTimeout(() => {
+    if (soundOn) chordSynth.triggerAttackRelease(['A3', 'E4'], '2n', undefined, 0.18);
+  }, 80);
+}
+
+function toggleSound() {
+  soundOn = !soundOn;
+  document.getElementById('sound-toggle').textContent = soundOn ? '♪ Sound' : '♪ Muted';
+  Tone.Destination.mute = !soundOn;
+}
+
+// ═══════════════════════════════════
+//  SETUP & DRAW
+// ═══════════════════════════════════
+function setup() {
+  createCanvas(windowWidth, windowHeight).parent(document.body);
+  trailBuffer = createGraphics(width, height);
+  trailBuffer.clear();
+
+  video = createCapture(VIDEO, () => console.log('Camera ready'));
+  video.size(640, 480);
+  video.hide();
+
+  // ml5 handpose
+  handpose = ml5.handpose(video, {
+    flipHorizontal: false,
+    maxHands: 2,
+  }, () => {
+    modelReady = true;
+    document.getElementById('loading-overlay').classList.add('hidden');
+    setTimeout(() => { document.getElementById('loading-overlay').style.display = 'none'; }, 1500);
+  });
+  handpose.on('predict', results => { predictions = results; });
+
+  pixelDensity(1);
+  colorMode(RGB, 255);
+  initBokeh();
+
+  document.getElementById('start-btn').addEventListener('click', async () => {
+    document.getElementById('start-overlay').classList.add('hidden');
+    await Tone.start(); audioStarted = true; initAudio();
+    setTimeout(() => { document.getElementById('start-overlay').style.display = 'none'; }, 2500);
+  });
+  document.getElementById('sound-toggle').addEventListener('click', toggleSound);
+}
+
+function draw() {
+  if (!modelReady) { background(10, 5, 8); return; }
+
+  windPhase += 0.005;
+  if (screenShakeFrames > 0) screenShakeFrames--;
+
+  // Process hands
+  processHands();
+
+  // When more than MAX_ROSE_COUNT roses, oldest ones gradually disappear (shrink)
+  if (roses.length > MAX_ROSE_COUNT) {
+    let byAge = [...roses].sort((a, b) => a.birth - b.birth);
+    let excess = roses.length - MAX_ROSE_COUNT;
+    for (let i = 0; i < excess; i++) {
+      byAge[i].targetGrowth = 0;
+    }
+  }
+
+  // ═══ RENDER ═══
+  push();
+  if (screenShakeFrames > 0) {
+    translate(random(-4, 4), random(-4, 4));
+  }
+
+  // 1. Background — deep romantic dark
+  drawBackground();
+
+  // 2. Trail buffer
+  push();
+  blendMode(ADD);
+  tint(255, 180);
+  image(trailBuffer, 0, 0);
+  pop();
+
+  // Fade trail with warm tint (warm to transparent)
+  trailBuffer.noStroke();
+  trailBuffer.fill(8, 4, 6, 12);
+  trailBuffer.rect(0, 0, width, height);
+
+  // Ripples (expanding rings on conjure)
+  updateAndDrawRipples();
+
+  // 3. Roses
+  for (let r of roses) {
+    r.update();
+    r.display();
+  }
+  // Clean dead roses
+  roses = roses.filter(r => r.alive);
+
+  // 4. Scattered petals
+  for (let i = scatteredPetals.length - 1; i >= 0; i--) {
+    scatteredPetals[i].update();
+    scatteredPetals[i].display();
+    if (scatteredPetals[i].life <= 0 || scatteredPetals[i].y > height + 50) {
+      scatteredPetals.splice(i, 1);
+    }
+  }
+  while (scatteredPetals.length > 300) scatteredPetals.shift();
+
+  // 5. Sparkles
+  for (let i = sparkles.length - 1; i >= 0; i--) {
+    sparkles[i].update();
+    sparkles[i].display();
+    if (sparkles[i].life <= 0) sparkles.splice(i, 1);
+  }
+  while (sparkles.length > 200) sparkles.shift();
+
+  // 6. Hands
+  drawHands();
+
+  // Hand proximity to roses → gentle sparkles
+  let palms = [];
+  if (smoothedLeftPalm) palms.push(smoothedLeftPalm);
+  if (smoothedRightPalm) palms.push(smoothedRightPalm);
+  for (let palm of palms) {
+    for (let r of roses) {
+      if (!r.alive || r.growth < 0.3) continue;
+      let dx = palm[0] - r.x, dy = palm[1] - (r.y - r.stemLength * r.growth);
+      if (dx*dx + dy*dy < 10000 && random() < 0.025) {
+        sparkles.push(new Sparkle(r.x + random(-15, 15), r.y - r.stemLength * r.growth + random(-15, 15), 'gold'));
+      }
+    }
+  }
+
+  // 7. Ambient floating particles
+  noStroke();
+  for (let i = 0; i < 2; i++) {
+    let ax = random(width), ay = random(height);
+    fill(200, 160, 120, random(2, 8));
+    ellipse(ax, ay, random(1, 2.5), random(1, 2.5));
+  }
+
+  // HUD — poetic, first-time hint, two-hand hint, rose limit message
+  let hud = document.getElementById('hud');
+  if (predictions.length === 0) {
+    hud.textContent = 'show your hands to the camera...';
+  } else if (leftHand && !rightHand && roses.length > 0) {
+    hud.textContent = 'show both hands · bring palms together, then spread to scatter petals';
+  } else if (roses.length > MAX_ROSE_COUNT) {
+    hud.textContent = 'the oldest rose fades... 旧花渐逝';
+  } else if (palmsClose) {
+    hud.textContent = 'spread your hands to scatter... 散开双手';
+  } else if (!firstConjureDone) {
+    hud.textContent = 'pinch your fingers to conjure... 捏指变花';
+  } else if (!firstScatterDone && roses.length > 0) {
+    hud.textContent = 'bring palms together, then spread to scatter';
+  } else if (roses.length > 0) {
+    hud.textContent = 'one more rose · or scatter with your palms';
+  } else {
+    hud.textContent = 'pinch to conjure · hold longer for a bigger rose';
+  }
+
+  pop();  // screen shake
+}
+
+function initBokeh() {
+  bokehCircles = [];
+  for (let i = 0; i < 12; i++) {
+    bokehCircles.push({
+      x: random(width), y: random(height),
+      r: random(40, 120), driftX: random(-0.2, 0.2), driftY: random(-0.15, 0.15),
+      alpha: random(3, 10), phase: random(TWO_PI)
+    });
+  }
+}
+
+function drawBackground() {
+  // Radial gradient: deep burgundy center → black edges
+  noStroke();
+  let cx = width * 0.5, cy = height * 0.5;
+  let maxR = Math.sqrt(cx*cx + cy*cy);
+  let steps = 15;
+  for (let i = steps; i >= 0; i--) {
+    let t = i / steps;
+    let r = maxR * t;
+    fill(lerp(18, 4, t), lerp(8, 2, t), lerp(14, 5, t));
+    ellipse(cx, cy, r*2, r*2);
+  }
+
+  // Bokeh — large soft drifting circles
+  if (bokehCircles.length === 0) initBokeh();
+  for (let b of bokehCircles) {
+    b.x += b.driftX; b.y += b.driftY;
+    if (b.x < -b.r) b.x = width + b.r; if (b.x > width + b.r) b.x = -b.r;
+    if (b.y < -b.r) b.y = height + b.r; if (b.y > height + b.r) b.y = -b.r;
+    let pulse = (1 + sin(frameCount * 0.003 + b.phase)) * 0.5;
+    fill(60, 25, 40, b.alpha * pulse);
+    ellipse(b.x, b.y, b.r * 2, b.r * 2);
+  }
+
+  // Subtle warm glow (pulse)
+  let pulse = (1 + sin(frameCount * 0.005)) * 0.5;
+  fill(45, 18, 25, 4 + pulse * 4);
+  ellipse(cx, cy * 0.8, width * 0.55, height * 0.45);
+
+  // Rare ambient sparkle
+  if (random() < 0.02) {
+    sparkles.push(new Sparkle(random(width), random(height), 'gold'));
+  }
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+  let old = trailBuffer;
+  trailBuffer = createGraphics(width, height);
+  trailBuffer.image(old, 0, 0, width, height);
+}
+</script>
+</body>
+</html>
